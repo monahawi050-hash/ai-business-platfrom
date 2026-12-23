@@ -17,7 +17,7 @@ const [checkout, setCheckout] = useState<Checkout | null>(null);
 const [scriptReady, setScriptReady] = useState(false);
 
 useEffect(() => {
-if (!checkout  ||scriptReady  ||(window as any).Moyasar) return;
+if (!checkout   ||scriptReady  || (window as any).Moyasar) return;
 
 const publishableKey = process.env.NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY;
 
@@ -43,13 +43,9 @@ try {
       "/dashboard/payment-result?subscriptionId=" +
       checkout.id,
     methods: ["creditcard"],
-    supported_networks: ["mada", "visa", "mastercard"],
-    metadata: {
-      subscription_id: checkout.id,
-    },
   });
-} catch {
-  setMessage("تعذر تشغيل نموذج ميسر.");
+} catch (err: any) {
+  setMessage("خطأ ميسر: " + (err?.message || "تعذر التشغيل"));
 }
 }, [checkout, scriptReady]);
 
@@ -153,7 +149,19 @@ onError={() => setMessage("تعذر تحميل مكتبة ميسر.")}
 
     <div className="border rounded-xl p-6">
       <h2 className="text-xl font-bold">Pro</h2>
+      <p className="my-4">249 ريال / شهرياً</p>
+      <p>مزايا وخدمات متقدمة</p>
+      <button
+        disabled={loading}
+        onClick={() => choosePlan("Pro", 249)}
+        className="mt-4 rounded-lg bg-blue-600 text-white p-3 w-full disabled:opacity-50"
+      >
+        اختيار الباقة
+         </button>
+    </div>
+      <div className="border rounded-xl p-6">
       <h2 className="text-xl font-bold">Pro</h2>
+      <p className="my-4">249 ريال / شهرياً</p>
       <p>مزايا وخدمات متقدمة</p>
       <button
         disabled={loading}
@@ -165,7 +173,6 @@ onError={() => setMessage("تعذر تحميل مكتبة ميسر.")}
     </div>
   </div>
 
-  {message && <p className="mt-6 font-bold">{message}</p>}
   {message && <p className="mt-6 font-bold">{message}</p>}
 
   {checkout && (
