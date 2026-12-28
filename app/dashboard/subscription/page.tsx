@@ -189,7 +189,7 @@ onError={() => setMessage("تعذر تحميل مكتبة ميسر.")}
       <h2 className="text-xl font-bold">Starter</h2>
       <p className="my-4">99 ريال / شهرياً</p>
       <p>الخدمات الأساسية</p>
-      <button
+      <button 
         disabled={loading}
         onClick={() => choosePlan("Starter", 99)}
         className="mt-4 rounded-lg bg-blue-600 text-white p-3 w-full disabled:opacity-50"
