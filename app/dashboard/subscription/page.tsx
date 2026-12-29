@@ -41,9 +41,10 @@ const [scriptReady, setScriptReady] = useState(false);
 
 useEffect(() => {
 const link = document.createElement("link");
+
 link.rel = "stylesheet";
 link.href =
-"https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.4/dist/moyasar.css";
+  "https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.4/dist/moyasar.css";
 link.id = "moyasar-payment-css";
 
 if (!document.getElementById(link.id)) {
@@ -51,7 +52,10 @@ if (!document.getElementById(link.id)) {
 }
 
 return () => {
-  link.remove();
+  const existingLink = document.getElementById(link.id);
+  if (existingLink) {
+    existingLink.remove();
+  }
 };
 }, []);
 
@@ -73,7 +77,10 @@ if (!window.Moyasar) {
 
 const container = document.querySelector(".mysr-form");
 
-if (!container) return;
+if (!container) {
+  setMessage("تعذر العثور على نموذج الدفع.");
+  return;
+}
 
 container.innerHTML = "";
 
@@ -129,7 +136,7 @@ try {
     .insert({
       user_id: user.id,
       plan_name: planName,
-      price,
+      price: price,
       status: price === 0 ? "trial" : "pending",
     })
     .select("id")
@@ -148,11 +155,11 @@ try {
   setCheckout({
     id: data.id,
     plan: planName,
-    price,
+    price: price,
     userId: user.id,
   });
 } catch (error) {
-  console.error(error);
+  console.error("Subscription error:", error);
   setMessage("حدث خطأ، حاولي مرة أخرى.");
 } finally {
   setLoading(false);
@@ -174,22 +181,29 @@ onError={() => setMessage("تعذر تحميل مكتبة ميسر.")}
 
   <div className="grid gap-6 md:grid-cols-3">
     <div className="border rounded-xl p-6">
-      <h2 className="text-xl font-bold">التجربة المجانية</h2>
+      <h2 className="text-xl font-bold">
+        التجربة المجانية
+      </h2>
       <p className="my-4">15 يوم مجاناً</p>
       <p>الوصول إلى الأدوات الأساسية</p>
+
       <button
         disabled={loading}
-        onClick={() => choosePlan("التجربة المجانية", 0)}
+        onClick={() =>
+choosePlan("التجربة المجانية", 0)
+        }
         className="mt-4 rounded-lg bg-blue-600 text-white p-3 w-full disabled:opacity-50"
       >
         اختيار الباقة
       </button>
     </div>
-<div className="border rounded-xl p-6">
+
+    <div className="border rounded-xl p-6">
       <h2 className="text-xl font-bold">Starter</h2>
       <p className="my-4">99 ريال / شهرياً</p>
       <p>الخدمات الأساسية</p>
-      <button 
+
+      <button
         disabled={loading}
         onClick={() => choosePlan("Starter", 99)}
         className="mt-4 rounded-lg bg-blue-600 text-white p-3 w-full disabled:opacity-50"
@@ -202,6 +216,7 @@ onError={() => setMessage("تعذر تحميل مكتبة ميسر.")}
       <h2 className="text-xl font-bold">Pro</h2>
       <p className="my-4">249 ريال / شهرياً</p>
       <p>مزايا وخدمات متقدمة</p>
+
       <button
         disabled={loading}
         onClick={() => choosePlan("Pro", 249)}
@@ -221,9 +236,11 @@ onError={() => setMessage("تعذر تحميل مكتبة ميسر.")}
       <h2 className="text-xl font-bold mb-4">
         الدفع ببطاقة بنكية
       </h2>
+
       <p className="mb-4">
         باقة {checkout.plan} — {checkout.price} ريال
       </p>
+
       <div className="mysr-form" />
     </div>
   )}
