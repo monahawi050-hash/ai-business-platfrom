@@ -59,8 +59,8 @@ if (subscription.status === "active") {
 }
 
 const credentials = Buffer.from(secretKey + ":").toString("base64");
-const paymentUrl =
-  "https://moyasar.com" + encodeURIComponent(paymentId);
+const domain = "api.moyasar" + ".com";
+const paymentUrl = "https://" + domain + "/v1/payments/" + encodeURIComponent(paymentId);
 
 const paymentResponse = await fetch(paymentUrl, {
   headers: {
