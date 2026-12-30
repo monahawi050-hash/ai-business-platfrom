@@ -4,68 +4,120 @@ import { createClient } from "@/utils/supabase/server";
 export async function POST(req: Request) {
 try {
 const supabase = await createClient();
+
 const {
-data: { user },
+  data: { user },
 } = await supabase.auth.getUser();
 
 if (!user) {
-  return NextResponse.json({ error: "يجب تسجيل الدخول أولاً" }, { status: 401 });
+  return NextResponse.json(
+    { error: "يجب تسجيل الدخول أولاً" },
+    { status: 401 }
+  );
 }
 
-const { messages } = await req.json();
-const lastUserMessage = messages[messages.length - 1]?.content;
+const body = await req.json();
+const paymentId = body?.paymentId;
+const subscriptionId = body?.subscriptionId;
 
-const [{ data: company }, { data: services }, { data: faqs }] = await Promise.all([
-  supabase.from("Profiles").select("company_name, business_activity").eq("user_id", user.id).maybeSingle(),
-  supabase.from("Services").select("service_name, description, price").eq("user_id", user.id),
-  supabase.from("FAQs").select("question, answer").eq("user_id", user.id),
-]);
+if (!paymentId || !subscriptionId) {
+  return NextResponse.json(
+    { error: "بيانات الدفع غير مكتملة" },
+    { status: 400 }
+  );
+}
 
-const servicesInfo = services?.length
-  ? services.map((s) => `- ${s.service_name}: ${s.description || ""} (${s.price ?? "غير محدد"} ريال)`).join("\n")
-  : "لا توجد خدمات مضافة.";
+const secretKey = process.env.MOYASAR_SECRET_KEY;
 
-const faqsInfo = faqs?.length
-  ? faqs.map((f) => `س: ${f.question}\nج: ${f.answer}`).join("\n")
-  : "لا توجد أسئلة شائعة.";
+if (!secretKey) {
+  return NextResponse.json(
+    { error: "مفتاح ميسر السري غير موجود" },
+    { status: 500 }
+  );
+}
 
-const systemPrompt = `أنت مساعد خدمة عملاء ذكي لشركة "${company?.company_name || "الشركة"}".
-نشاط الشركة: ${company?.business_activity || "غير محدد"}
-الخدمات:\n${servicesInfo}
-الأسئلة الشائعة:\n${faqsInfo}
-أجب بالعربية بود ووضوح من هذه البيانات فقط، ولا تخترع أي معلومات.`;
+const { data: subscription, error: subscriptionError } = await supabase
+  .from("subscriptions")
+  .select("id, user_id, plan_name, price, status")
+  .eq("id", subscriptionId)
+  .eq("user_id", user.id)
+  .single();
 
-const url = ["https://api", "groq.com", "openai", "v1", "chat", "completions"].join("/").replace("api/", "api.");
+if (subscriptionError || !subscription) {
+  return NextResponse.json(
+    { error: "تعذر العثور على الاشتراك" },
+    { status: 404 }
+  );
+}
 
-const response = await fetch(url, {
-  method: "POST",
+// إذا كان الاشتراك مفعلاً مسبقاً نعيد نجاحاً مباشرة
+if (subscription.status === "active") {
+  return NextResponse.json({
+    success: true,
+    message: "الاشتراك مفعل بالفعل",
+  });
+}
+
+const credentials = Buffer.from(secretKey + ":").toString("base64");
+const paymentUrl =
+  "https://moyasar.com" + encodeURIComponent(paymentId);
+
+const paymentResponse = await fetch(paymentUrl, {
   headers: {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+    Authorization: "Basic " + credentials,
+    Accept: "application/json",
   },
-  body: JSON.stringify({
-    model: "openai/gpt-oss-120b",
-    messages: [{ role: "system", content: systemPrompt }, ...messages],
-  }),
+  cache: "no-store",
 });
 
-const data = await response.json();
-if (!response.ok) {
-  return NextResponse.json({ error: data.error?.message || "خطأ من Groq" }, { status: 500 });
+const payment = await paymentResponse.json();
+
+if (!paymentResponse.ok) {
+  return NextResponse.json(
+    { error: payment?.message || "تعذر التحقق من الدفع لدى ميسر" },
+    { status: 400 }
+  );
 }
 
-const reply = data.choices?.[0]?.message?.content;
+const expectedAmount = Math.round(Number(subscription.price) * 100);
 
-// حفظ رسالة العميل ورد المساعد في Supabase
-if (lastUserMessage && reply) {
-  await supabase.from("Messages").insert([
-    { user_id: user.id, sender: "user", content: lastUserMessage },
-    { user_id: user.id, sender: "assistant", content: reply },
-  ]);
+if (
+  payment?.status !== "paid" ||
+  Number(payment?.amount) !== expectedAmount ||
+  payment?.currency !== "SAR"
+) {
+  return NextResponse.json(
+    {
+      error:
+        "بيانات الدفع غير مطابقة (الحالة: " +
+        (payment?.status || "غير معروفة") +
+        ")",
+    },
+    { status: 400 }
+  );
 }
 
-return NextResponse.json({ reply });
-} catch (error: any) {
-return NextResponse.json({ error: error?.message || "فشل الطلب" }, { status: 500 });
+const { error: updateError } = await supabase
+  .from("subscriptions")
+  .update({ status: "active" })
+  .eq("id", subscription.id)
+  .eq("user_id", user.id);
+
+if (updateError) {
+  return NextResponse.json(
+    { error: "تعذر تحديث حالة الاشتراك: " + updateError.message },
+    { status: 500 }
+  );
+}
+
+return NextResponse.json({
+  success: true,
+  message: "تم الدفع وتفعيل اشتراككِ بنجاح!",
+});
+} catch (err: any) {
+return NextResponse.json(
+{ error: "خطأ في السيرفر: " + (err?.message || "حدث خطأ غير متوقع") },
+{ status: 500 }
+);
 }
 }
