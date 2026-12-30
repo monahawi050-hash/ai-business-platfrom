@@ -1,69 +1,84 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 
-export default function PaymentResultPage() {
-const [message, setMessage] = useState("جارٍ التحقق من عملية الدفع...");
-const [success, setSuccess] = useState(false);
+function PaymentResultContent() {
+const searchParams = useSearchParams();
+const router = useRouter();
+const [statusMessage, setStatusMessage] = useState(
+"جاري التحقق من عملية الدفع..."
+);
+const [isSuccess, setIsSuccess] = useState<boolean | null>(null);
 
 useEffect(() => {
+const paymentId = searchParams?.get("id");
+const subscriptionId = searchParams?.get("subscriptionId");
+const paymentStatus = searchParams?.get("status");
+
+if (!paymentId || !subscriptionId) {
+  setStatusMessage("بيانات الدفع غير مكتملة.");
+  setIsSuccess(false);
+  return;
+}
+
+if (paymentStatus && paymentStatus !== "paid") {
+  setStatusMessage("لم تكتمل عملية الدفع بنجاح.");
+  setIsSuccess(false);
+  return;
+}
+
 async function verifyPayment() {
-const params = new URLSearchParams(window.location.search);
-const paymentId = params.get("id");
-const subscriptionId = params.get("subscriptionId");
-
-  if (!paymentId || !subscriptionId) {
-    setMessage("تعذر العثور على بيانات عملية الدفع.");
-    return;
-  }
-
   try {
     const response = await fetch("/api/payments", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        paymentId,
-        subscriptionId,
-      }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paymentId, subscriptionId }),
     });
 
-    const result = await response.json();
+    const data = await response.json();
 
-    if (!response.ok || !result.success) {
-      setMessage(result.error || "لم يتم تأكيد الدفع.");
-      return;
+    if (response.ok && data?.success) {
+      setStatusMessage("تم الدفع وتفعيل اشتراككِ بنجاح!");
+      setIsSuccess(true);
+    } else {
+      setStatusMessage(data?.error || "تعذر تفعيل الاشتراك.");
+      setIsSuccess(false);
     }
-
-    setSuccess(true);
-    setMessage("تم الدفع بنجاح وتفعيل اشتراكك!");
   } catch {
-    setMessage("حدث خطأ أثناء التحقق من الدفع.");
+    setStatusMessage("حدث خطأ أثناء الاتصال بالخادم.");
+    setIsSuccess(false);
   }
 }
 
 verifyPayment();
-}, []);
+}, [searchParams]);
 
 return (
-<main dir="rtl" className="min-h-screen flex items-center justify-center p-6">
-<div className="border rounded-xl p-8 text-center max-w-md w-full">
-<h1 className="text-2xl font-bold mb-4">
-نتيجة الدفع
-</h1>
+<main dir="rtl" className="p-8 max-w-md mx-auto text-center">
+<div className="border rounded-xl p-6 shadow-sm">
+<h1 className="text-2xl font-bold mb-4">نتيجة الدفع</h1>
+<p
+className={"text-lg font-medium mb-6 " +(  isSuccess === true ? "text-green-600" : isSuccess === false ? "text-red-600" : "text-blue-600" )}
+>
+{statusMessage}
+</p>
 
-    <p className={success ? "text-green-600" : ""}>
-      {message}
-    </p>
-
-    <a
-      href="/dashboard/subscription"
-      className="inline-block mt-6 rounded-lg bg-blue-600 text-white p-3"
+    <button
+      onClick={() => router.push("/dashboard/subscription")}
+      className="rounded-lg bg-blue-600 text-white px-6 py-3 w-full"
     >
       العودة إلى الاشتراكات
-    </a>
+    </button>
   </div>
 </main>
+);
+}
+
+export default function PaymentResultPage() {
+return (
+<Suspense fallback={<p className="p-8 text-center">جاري التحميل...</p>}>
+<PaymentResultContent />
+</Suspense>
 );
 }
